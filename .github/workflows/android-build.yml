@@ -30,7 +30,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - run: bash android/scripts/sdk.sh
       - name: Build and lint the preview, check unsigned packaging
         working-directory: android
         run: ./gradlew --no-daemon clean :app:assembleDebug :app:lintDebug :app:testDebugUnitTest :app:bundleRelease -PunsignedForCI

@@ -39,20 +39,42 @@ on an ephemeral device on Android branches and manual runs. It does not sign in 
 
 ## Permanent signing identity
 
-Use a trusted computer with JDK 17. If a release key already exists, recover that key and
-use its original alias instead of generating another. For a first release, open PowerShell
-in the repository root. The following commands prompt for a password and create a new identity
-outside the source tree. Use a long unique password. Supply an appropriate public publishing
-name when prompted, since the certificate is visible to anyone with the APK.
+For a first release use your own Windows 11 computer. If you have already signed a production
+APK, use the original key. Check for any previous keystore, including
+`$HOME\RallySigning\rally-release.p12`, before starting. Do not generate a replacement.
+The Windows helper expects a PKCS12 store, alias `rally`, and the same key and store password.
+
+Install JDK 17 and GitHub CLI if needed, then close and reopen PowerShell.
 
 ```powershell
-$dir = Join-Path $HOME "RallySigning"
-New-Item -ItemType Directory -Force $dir | Out-Null
-$key = Join-Path $dir "rally-release.p12"
-if (Test-Path $key) { throw "Existing keystore found. Do not replace it." }
-keytool -genkeypair -keystore $key -storetype PKCS12 -alias rally -keyalg RSA -keysize 4096 -validity 10000
-keytool -exportcert -keystore $key -alias rally -file "$dir/rally.der"
-node android/scripts/assetlinks.mjs generate "$dir/rally.der"
+winget install --id EclipseAdoptium.Temurin.17.JDK -e
+winget install --id GitHub.cli -e
+```
+
+Sign in as the repository owner, review the helper, then run it from the repository root.
+
+```powershell
+gh auth login --hostname github.com --web
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\android\scripts\Setup-Rally.ps1
+```
+
+Enter a unique password of 20 to 128 printable ASCII characters without spaces at the hidden
+prompts. The helper creates a 4096-bit RSA key in `%LOCALAPPDATA%\RALLY-Signing` and
+generates the public association file. It reuses an existing store in that location on retry.
+Use the optional `-LocalOnly` switch to skip GitHub setup entirely.
+
+In normal mode the helper configures the GitHub environment `rally-android-signing` with the
+repository owner as required reviewer and only the `android/twa-v1.0.0` branch allowed.
+It pins the public certificate in `RALLY_SIGNING_SHA256` and sends the encrypted keystore
+and password to GitHub CLI through standard input for storage as environment secrets
+`RALLY_KEYSTORE_BASE64` and `RALLY_STORE_PASSWORD`. It stops on a conflicting fingerprint
+or unexpected protection rules. An environment reviewer should check the exact commit,
+workflow and requested permissions before granting access to signing secrets.
+
+```powershell
+$dir = Join-Path $env:LOCALAPPDATA 'RALLY-Signing'
+$key = Join-Path $dir 'rally-release.p12'
+keytool -list -v -keystore $key -alias rally
 ```
 
 Back up the encrypted keystore in two secure locations. Save the password and alias in a password
@@ -62,7 +84,10 @@ release assets or build logs. The DER file contains only the public certificate.
 
 ## Link the production domain
 
-The generator creates `public/.well-known/assetlinks.json` using the certificate's SHA-256.
+The Windows helper writes `assetlinks.json` beside the keystore. Only that JSON file is
+needed by the website. To generate the same file in the project, use
+`node android/scripts/assetlinks.mjs generate "$dir/rally-public.der"` from PowerShell.
+This project generator creates `public/.well-known/assetlinks.json` from the certificate.
 It rejects invalid or debug certificates and refuses to overwrite an existing file. Confirm
 the fingerprint against `keytool -list -v -keystore $key -alias rally`. Only commit the generated
 JSON. Preserve approved existing statements if another signing identity is also needed.
@@ -87,9 +112,9 @@ For Play App Signing, the Play app signing certificate may differ from the uploa
 
 ## Release preparation
 
-Only preview CI is enabled on this branch. There is no automated release or access to signing
-secrets. Review and approve production release automation separately. Do not create a release
-tag or publish a build until you have verified domain ownership and tested the signed app.
+Preview CI never uses the release secrets. The Windows smoke test exercises local generation
+and checks that a repeated run preserves the disposable identity. Do not publish a build
+until you have verified domain ownership and tested the signed app.
 
 For a local release on a trusted computer, set RALLY_KEYSTORE to the absolute path to your
 keystore and RALLY_KEY_ALIAS to its alias. Supply RALLY_STORE_PASSWORD and RALLY_KEY_PASSWORD
@@ -104,9 +129,8 @@ jarsigner -verify -verbose -certs app/build/outputs/bundle/release/app-release.a
 
 Compare the APK certificate digest with your backed-up certificate and the live domain's
 statement. Keep the AAB private. On a public GitHub repository, Actions artifacts should be
-treated as public. Use private storage for release bundles and signing keys. If signing is
-later enabled on GitHub, use a protected environment with required reviewers, restricted tags
-and encrypted secrets. Never give pull request jobs access to signing keys.
+treated as public. Use private storage for release bundles and signing keys. Never give
+pull request jobs access to signing keys.
 
 ## First draft and updates
 

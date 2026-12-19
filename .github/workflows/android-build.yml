@@ -3,12 +3,16 @@ on:
   pull_request:
   push:
     branches: ['android/**', main]
+    paths-ignore:
+      - '.github/workflows/android-browser.yml'
+      - 'android/tests/browser-smoke.js'
+      - '**/*.md'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: android-preview-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   preview:
     runs-on: ubuntu-latest

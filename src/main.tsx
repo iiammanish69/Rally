@@ -992,4 +992,6 @@ if (
   location.protocol === "https:" &&
   "serviceWorker" in navigator
 )
-  navigator.serviceWorker.register("/sw.js");
+  navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {
+    // Storage restrictions must not prevent normal online use.
+  });

@@ -16,6 +16,9 @@ export default defineConfig({
                 JSON.stringify([
                   "/",
                   "/icon.png",
+                  "/small.png",
+                  "/maskable.png",
+                  "/offline.html",
                   "/manifest.webmanifest",
                   ...readdirSync("dist/assets").map((x) => "/assets/" + x),
                 ]),

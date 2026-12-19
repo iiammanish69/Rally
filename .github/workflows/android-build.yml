@@ -23,6 +23,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint && npm run typecheck && npm test && npm run build
+      - run: node --test android/tests/*.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -57,3 +58,21 @@ jobs:
           path: preview/
           if-no-files-found: error
           retention-days: 7
+  emulator:
+    needs: preview
+    if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/android/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: RALLY-Android-preview
+          path: preview
+      - name: Check artifact and allow emulator hardware acceleration
+        run: |
+          (cd preview && sha256sum -c SHA256SUMS.txt)
+          sudo chown "$USER" /dev/kvm
+      - run: bash android/scripts/emulator.sh

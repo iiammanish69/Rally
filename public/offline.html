@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#111111">
+  <title>RALLY. — Offline</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh;background:#111;color:#f7f7f2;
+      display:grid;place-items:center;font:1rem/1.5 system-ui,sans-serif;padding:max(24px,env(safe-area-inset-top)) 7% max(24px,env(safe-area-inset-bottom))}
+    main{max-width:27rem}strong{font:bold italic 2rem Arial;letter-spacing:-.08em;color:#d4ff3f}
+    h1{font-size:clamp(2rem,8vw,3.25rem);letter-spacing:-.055em;line-height:1.02;margin:2rem 0 .8rem}
+    p{color:#ccc}button{background:#d4ff3f;color:#111;border:none;font:inherit;font-weight:700;
+      padding:.85rem 1.75rem;border-radius:8px;margin-top:1rem;cursor:pointer}button:focus-visible{outline:3px solid white;outline-offset:4px}
+  </style>
+</head>
+<body>
+  <main>
+    <strong>RALLY.</strong>
+    <h1>Connection lost</h1>
+    <p>Reconnect to load RALLY. Keep your browser data to preserve saved drafts on this device.</p>
+    <button type="button" onclick="location.reload()">Try again</button>
+  </main>
+  <script>window.addEventListener("online", () => location.reload(), {once:true})</script>
+</body>
+</html>

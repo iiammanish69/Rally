@@ -31,6 +31,24 @@ A local device mode lets developers explore the app without a cloud account.
 Screenshots use fictional players and teams created in an isolated local
 database. They contain no production records or account information.
 
+## Android
+
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-20232A?logo=android)
+![Download APK pending](https://img.shields.io/badge/Download_APK-pending-lightgrey)
+![Latest Android release pending](https://img.shields.io/badge/Latest_release-pending-lightgrey)
+
+**1.0.0 preview · Android 8.0 and newer.** RALLY opens the existing website through
+a Trusted Web Activity. Use your existing account and an updated compatible browser.
+Preview builds can show a browser toolbar. A signed production download is pending.
+
+[GitHub Releases](https://github.com/iiammanish69/Rally/releases) ·
+[Build and signing instructions](android/README.md) ·
+[Fictional mobile demo](docs/screenshots/mobile-record.png)
+
+When a release is available, download its APK and checksum file, verify the hash,
+then open the APK on Android. Allow installation from that source only when needed.
+Install future releases over the existing signed app.
+
 ## Features
 
 - **Match tracking** — quick entry, game and set results, detailed scoring

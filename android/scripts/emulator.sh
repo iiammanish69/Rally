@@ -2,10 +2,20 @@
 # Disposable Android 15 device. No accounts, production writes or sign-in steps.
 set -euo pipefail
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+# Newer command-line tools and the emulator can use different XDG defaults.
+export ANDROID_USER_HOME="$HOME/.android"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 image='system-images;android-35;google_apis;x86_64'
 sdkmanager 'platform-tools' 'emulator' "$image"
-echo no | avdmanager create avd -n rally_ci -k "$image" --force
-emulator -avd rally_ci -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+avdmanager create avd -n rally_ci -k "$image" --force --device pixel_6 --path "$ANDROID_AVD_HOME/rally_ci.avd" <<<no
+# Some SDK combinations create the pointer under a separate preferences directory.
+if [[ ! -s "$ANDROID_AVD_HOME/rally_ci.ini" ]]; then
+  test -s "$ANDROID_AVD_HOME/rally_ci.avd/config.ini"
+  printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/rally_ci.avd" > "$ANDROID_AVD_HOME/rally_ci.ini"
+fi
+emulator -list-avds | grep -Fx rally_ci
+emulator -avd rally_ci -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 for attempt in {1..120}; do
@@ -15,6 +25,7 @@ for attempt in {1..120}; do
 done
 [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
 adb shell input keyevent 82
+sleep 5
 package=in.orbitat.rally.preview
 activity="$package/in.orbitat.rally.RallyActivity"
 adb install -t preview/*.apk

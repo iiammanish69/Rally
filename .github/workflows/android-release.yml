@@ -1,0 +1,145 @@
+name: Android signed draft
+on:
+  push:
+    branches: ['android/twa-v1.0.0']
+    paths:
+      - '.github/workflows/android-release.yml'
+      - 'android/scripts/Setup-Rally.ps1'
+      - 'public/.well-known/assetlinks.json'
+      - 'android/version.properties'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rally-android-production
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      ready: ${{ steps.association.outputs.ready }}
+      fingerprint: ${{ steps.association.outputs.fingerprint }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci && npm run lint && npm run typecheck && npm test && npm run build
+      - run: node --test android/tests/*.mjs
+      - name: Check source, production build, and live association
+        id: association
+        run: |
+          set -euo pipefail
+          file=public/.well-known/assetlinks.json
+          if [[ ! -s "$file" ]]; then
+            echo "No production certificate configured yet. Only unsigned checks will run." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          pin=$(jq -er '[.[] | select(.target.package_name=="in.orbitat.rally") | .target.sha256_cert_fingerprints[]] | if length==1 then .[0] else error("expected a single release certificate") end' "$file")
+          [[ "$pin" =~ ^([0-9A-F]{2}:){31}[0-9A-F]{2}$ ]]
+          node android/scripts/assetlinks.mjs verify "$pin"
+          echo "fingerprint=$pin" >> "$GITHUB_OUTPUT"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: bash android/scripts/sdk.sh
+      - run: cd android && ./gradlew --no-daemon clean :app:lintRelease :app:assembleRelease -PunsignedForCI
+      - name: Validate unsigned package and release metadata
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^VERSION_NAME=//p' android/version.properties)
+          code=$(sed -n 's/^VERSION_CODE=//p' android/version.properties)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$code" =~ ^[1-9][0-9]*$ ]]
+          test -s "android/releases/v$version.md"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging android/app/build/outputs/apk/release/app-release-unsigned.apk > "$RUNNER_TEMP/badging"
+          grep -F "package: name='in.orbitat.rally' versionCode='$code' versionName='$version'" "$RUNNER_TEMP/badging"
+          if grep -q application-debuggable "$RUNNER_TEMP/badging"; then exit 1; fi
+  draft:
+    needs: validate
+    if: github.repository == 'iiammanish69/Rally' && github.ref == 'refs/heads/android/twa-v1.0.0' && needs.validate.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: rally-android-signing
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Recheck branch, release status and pinned signing identity
+        env:
+          PIN: ${{ vars.RALLY_SIGNING_SHA256 }}
+          VERIFIED: ${{ needs.validate.outputs.fingerprint }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ -n "$PIN" && "$PIN" == "$VERIFIED" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          version=$(sed -n 's/^VERSION_NAME=//p' android/version.properties)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if gh release view "v$version" >/dev/null 2>&1; then echo "Release already exists"; exit 1; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Assemble without signing credentials
+        run: |
+          bash android/scripts/sdk.sh
+          cd android
+          ./gradlew --no-daemon --no-build-cache clean :app:assembleRelease -PunsignedForCI
+      - name: Sign with Android SDK and check the certificate
+        env:
+          KEY_B64: ${{ secrets.RALLY_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.RALLY_STORE_PASSWORD }}
+          PIN: ${{ vars.RALLY_SIGNING_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$STORE_PASS" && test -n "$KEY_B64" || exit 1
+          keydir=$(mktemp -d)
+          trap 'rm -rf "$keydir"' EXIT
+          printf '%s' "$KEY_B64" | base64 --decode > "$keydir/key.p12"
+          unset KEY_B64
+          keytool -exportcert -keystore "$keydir/key.p12" -storetype PKCS12 -alias rally -storepass:env STORE_PASS -file "$keydir/public.der"
+          expected=$(printf '%s' "$PIN" | tr -d ':' | tr 'A-F' 'a-f')
+          [[ "$(sha256sum "$keydir/public.der" | cut -d' ' -f1)" == "$expected" ]]
+          openssl x509 -inform DER -in "$keydir/public.der" -noout -checkend 0
+          if openssl x509 -inform DER -in "$keydir/public.der" -noout -subject | grep -qi 'Android Debug'; then exit 1; fi
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk="RALLY-v$VERSION.apk"
+          unsigned=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          "$tools/apksigner" sign --ks "$keydir/key.p12" --ks-type PKCS12 --ks-key-alias rally --ks-pass env:STORE_PASS --key-pass env:STORE_PASS --out "$apk" "$unsigned"
+          unset STORE_PASS
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > "$keydir/signature"
+          actual=$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' "$keydir/signature")
+          [[ "$actual" == "$expected" ]]
+          "$tools/aapt" dump badging "$apk" > "$keydir/badging"
+          code=$(sed -n 's/^VERSION_CODE=//p' android/version.properties)
+          grep -F "package: name='in.orbitat.rally' versionCode='$code' versionName='$VERSION'" "$keydir/badging"
+          if grep -q application-debuggable "$keydir/badging"; then exit 1; fi
+          sha256sum "$apk" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Save draft only and check its assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          sha256sum -c SHA256SUMS.txt
+          tag="v$VERSION"
+          gh release create "$tag" --target "$GITHUB_SHA" --draft --title "RALLY $tag — Android" \
+            --notes-file "android/releases/$tag.md" "RALLY-$tag.apk" SHA256SUMS.txt
+          gh release view "$tag" --json isDraft,assets,url > "$RUNNER_TEMP/draft.json"
+          jq -e --arg apk "RALLY-$tag.apk" '.isDraft and ([.assets[].name] | sort == ([$apk, "SHA256SUMS.txt"] | sort))' "$RUNNER_TEMP/draft.json"
+          mkdir -p "$RUNNER_TEMP/verify-draft"
+          gh release download "$tag" --dir "$RUNNER_TEMP/verify-draft" --pattern "RALLY-$tag.apk" --pattern SHA256SUMS.txt
+          cmp "RALLY-$tag.apk" "$RUNNER_TEMP/verify-draft/RALLY-$tag.apk"
+          cmp SHA256SUMS.txt "$RUNNER_TEMP/verify-draft/SHA256SUMS.txt"
+          jq -r .url "$RUNNER_TEMP/draft.json" >> "$GITHUB_STEP_SUMMARY"

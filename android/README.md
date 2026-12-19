@@ -134,11 +134,17 @@ pull request jobs access to signing keys.
 
 ## First draft and updates
 
-Once the code is approved, merged and verified, create a draft on GitHub Releases. Use tag
-`v1.0.0`, title **RALLY v1.0.0 — Android** and the [prepared notes](releases/v1.0.0.md).
-Copy the verified release APK as `RALLY-v1.0.0.apk` and generate
-`SHA256SUMS.txt` with `sha256sum RALLY-v1.0.0.apk > SHA256SUMS.txt`. Upload only the APK
-and checksum file. Save as a draft and obtain approval before publishing.
+The [signed draft workflow](../.github/workflows/android-release.yml) runs on the Android
+branch when the release definition, certificate association or version changes. With no
+association file it only validates an unsigned package. The signing job requires the exact
+live signing fingerprint and the protected GitHub environment. Check the commit in Actions,
+then approve the waiting deployment for `rally-android-signing` only if it matches your review.
+
+The job checks the original PKCS12 identity and the signed APK, creates a SHA-256 checksum,
+then saves a **draft** containing the APK and SHA256SUMS.txt. It downloads both files again
+to verify their contents. It never publishes. Review the draft and complete the device checks
+before any separate publication decision. If an existing draft blocks a rerun, inspect that
+draft before making changes.
 
 For each native update increment VERSION_CODE and change VERSION_NAME, for example to 2 and
 1.0.1. Add `android/releases/v1.0.1.md`, merge through review, then repeat with tag

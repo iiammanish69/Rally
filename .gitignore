@@ -1,0 +1,66 @@
+# Dependencies and package-manager state
+node_modules/
+.pnp.*
+.npm/
+.npmrc
+.pnpm-store/
+.yarn/cache/
+
+# Environment configuration and credentials
+.env
+.env.*
+!.env.example
+*.env
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.credentials
+credentials.json
+service-account*.json
+secrets/
+.ssh/
+
+# Build, test and tool outputs
+dist/
+build/
+coverage/
+.vite/
+*.tsbuildinfo
+playwright-report/
+test-results/
+*.log
+npm-debug.log*
+*.tgz
+
+# Local database files, backups and exports
+*.db
+*.sqlite*
+*.dump
+*.sql.gz
+backups/
+exports/
+supabase/.temp/
+supabase/.branches/
+supabase/.env*
+
+# Hosting and local configuration
+.openai/
+.netlify/
+.vercel/
+.codex/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Accidental archives and exported match files
+*.zip
+*.tar.gz
+*.bak
+*.backup
+*.csv
+*.tsv
+rally-*.json

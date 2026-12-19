@@ -14,6 +14,38 @@ concurrency:
   group: android-preview-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test Windows PowerShell locally with a disposable certificate
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'rally-key-test'
+          $testPassword = [guid]::NewGuid().ToString('N')
+          function Read-Host { param($Prompt, [switch]$AsSecureString)
+            ConvertTo-SecureString $testPassword -AsPlainText -Force }
+          try {
+            & .\android\scripts\Setup-Rally.ps1 -LocalOnly
+            $dir = Join-Path $env:LOCALAPPDATA 'RALLY-Signing'
+            $original = (Get-FileHash "$dir\rally-release.p12").Hash
+            & .\android\scripts\Setup-Rally.ps1 -LocalOnly
+            if ((Get-FileHash "$dir\rally-release.p12").Hash -ne $original) { throw 'Key changed' }
+            $json = Get-Content "$dir\assetlinks.json" -Raw | ConvertFrom-Json
+            $digest = (Get-FileHash "$dir\rally-public.der").Hash
+            if ($json.target.package_name -ne 'in.orbitat.rally' -or
+                $json.target.sha256_cert_fingerprints[0].Replace(':','') -ne $digest) { throw 'Invalid association' }
+          } finally {
+            Remove-Item -LiteralPath $env:LOCALAPPDATA -Recurse -Force -ErrorAction SilentlyContinue
+          }
   preview:
     runs-on: ubuntu-latest
     timeout-minutes: 25

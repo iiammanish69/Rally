@@ -1,0 +1,7 @@
+<resources>
+    <style name="RallyLaunch" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowSplashScreenBackground">@color/lime</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/mark</item>
+        <item name="android:windowBackground">@color/lime</item>
+    </style>
+</resources>

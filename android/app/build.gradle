@@ -1,0 +1,55 @@
+plugins { id 'com.android.application' }
+
+def versionInfo = new Properties()
+rootProject.file('version.properties').withInputStream { versionInfo.load(it) }
+def storePath = System.getenv('RALLY_KEYSTORE')
+def signingRequested = gradle.startParameter.taskNames.any {
+    it.toLowerCase().contains('release') && !it.toLowerCase().contains('lint')
+}
+if (signingRequested && !storePath && !project.hasProperty('unsignedForCI')) {
+    throw new GradleException('Release signing requires RALLY_KEYSTORE. Use assembleDebug for previews.')
+}
+
+android {
+    namespace 'in.orbitat.rally'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'in.orbitat.rally'
+        minSdk 26
+        targetSdk 36
+        versionCode versionInfo.VERSION_CODE.toInteger()
+        versionName versionInfo.VERSION_NAME
+        resValue 'string', 'app_name', 'RALLY'
+        manifestPlaceholders = [verifyLinks: 'true']
+    }
+    signingConfigs {
+        if (storePath) {
+            production {
+                storeFile file(storePath)
+                storePassword System.getenv('RALLY_STORE_PASSWORD')
+                keyAlias System.getenv('RALLY_KEY_ALIAS')
+                keyPassword System.getenv('RALLY_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.preview'
+            versionNameSuffix '-preview'
+            resValue 'string', 'app_name', 'RALLY Preview'
+            manifestPlaceholders = [verifyLinks: 'false']
+        }
+        release {
+            if (storePath) signingConfig signingConfigs.production
+            minifyEnabled false
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.4'
+}

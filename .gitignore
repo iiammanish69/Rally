@@ -64,3 +64,24 @@ Thumbs.db
 *.csv
 *.tsv
 rally-*.json
+
+# Android builds, machine-local SDK paths and signing material
+.gradle/
+.kotlin/
+local.properties
+keystore.properties
+signing.properties
+*.apk
+*.aab
+*.apks
+*.idsig
+*.jks.*
+*.keystore.*
+*.b64
+*.der
+*.pk8
+*.store
+*.p12.*
+captures/
+.externalNativeBuild/
+.cxx/

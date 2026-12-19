@@ -1,0 +1,7 @@
+<resources>
+    <color name="lime">#D4FF3F</color>
+    <color name="paper">#F7F7F2</color>
+    <color name="ink">#111111</color>
+    <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://rally.orbitat.in\"}}]</string>
+    <style name="RallyLaunch" parent="@android:style/Theme.Translucent.NoTitleBar" />
+</resources>
